@@ -135,6 +135,7 @@ body{padding-bottom:24px}
 
 <div id="app" hidden>
   <header><div class="wrap">
+    <h1 id="title" style="margin:0;padding-top:14px;font-size:22px;text-align:center" hidden></h1>
     <div class="month">
       <button id="prev" aria-label="เดือนก่อนหน้า">‹</button>
       <select id="month" aria-label="เลือกเดือน"></select>
@@ -212,7 +213,7 @@ const $ = (id) => document.getElementById(id);
 const LOAN = 'เบิก/ยืม (รอคืน)', BACK = 'รับคืน', SAVE = 'เก็บเข้าคลัง', ADJ = 'ปรับยอด';
 const DEMO = new URLSearchParams(location.search).has('demo');
 // แต่ละคนมี Google Sheet, Web app URL และรหัสผ่านของตัวเอง; ฉัน ใช้คีย์เดิม เครื่องที่เชื่อมไว้แล้วจึงไม่ต้องกรอกใหม่
-const PEOPLE = { me: { name: 'ฉัน', key: 'wallet', color: '#17453a' }, husband: { name: 'สามี', key: 'wallet.husband', color: '#1668c1' } };
+const PEOPLE = { me: { name: 'ฉัน', key: 'wallet', color: '#17453a' }, husband: { name: 'อ้วน', key: 'wallet.husband', color: '#1668c1' } };
 const WHO = new URLSearchParams(location.search).get('who') === 'husband' ? 'husband' : 'me';
 const KEY = PEOPLE[WHO].key;
 const MS = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.'];
@@ -560,6 +561,7 @@ $('setup-form').addEventListener('submit', async (e) => {
 function start() { $('setup').hidden = true; $('app').hidden = false; const last = months().find((k) => inMonth(k).length); if (last) month = last; render(); }
 async function boot() {
   document.querySelector('nav [data-page=funds]').hidden = WHO !== 'husband'; // เมนูกระเป๋ามีเฉพาะบัญชีสามี
+  $('title').textContent = 'รายรับ - รายจ่าย' + PEOPLE[WHO].name; $('title').hidden = WHO !== 'husband';
   document.documentElement.dataset.who = WHO; document.title = 'กระเป๋าเงิน · ' + PEOPLE[WHO].name; $('s-who').textContent = PEOPLE[WHO].name;
   document.querySelector('meta[name=theme-color]').content = PEOPLE[WHO].color;
   $('who').firstElementChild.append(...Object.entries(PEOPLE).map(([k, p]) => el('a', { href: `?who=${k}${DEMO ? '&demo' : ''}`, 'aria-current': k === WHO && 'page' }, p.name)));
