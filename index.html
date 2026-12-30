@@ -75,6 +75,7 @@ label input,label select{color:var(--ink);font-size:16px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .err{color:var(--out);font-size:14px}
 .row small.late{color:var(--warn);font-weight:600}
+.soon{color:var(--warn)}.alert{border:2px solid #d9a441}
 .plan{border-top:1px solid var(--line);padding:14px 0}
 .plan:first-child{border:0;padding-top:0}
 .plan .bar{margin:10px 0 6px}
@@ -125,7 +126,7 @@ td .link{padding:0}
     <button data-page="home">ภาพรวม</button>
     <button data-page="list">รายการ</button>
     <button class="add" id="add">+ จด</button>
-    <button data-page="plans">ผ่อน</button>
+    <button data-page="plans">ผ่อน/จำนำ</button>
     <button data-page="more">ตั้งค่า</button>
   </div></nav>
 </div>
@@ -148,6 +149,24 @@ td .link{padding:0}
   <label>หมวดหมู่<select class="f" id="p-cat"></select></label>
   <p class="err" role="alert" hidden></p>
   <div class="acts"><button type="button" class="btn del" id="p-del">ลบ</button><button type="button" class="btn line" data-close>ยกเลิก</button><button class="btn">บันทึก</button></div>
+</form></dialog>
+<dialog id="pawn" aria-labelledby="pawn-title"><form id="pawn-form">
+  <h2 id="pawn-title" style="margin:0"></h2>
+  <label>ของที่จำนำ<input id="w-item" maxlength="100" placeholder="เช่น แหวน" required></label>
+  <div class="two"><label>เงินต้น (บาท)<input id="w-principal" type="number" inputmode="decimal" step="0.01" min="0.01" required></label><label>วันครบกำหนดตามตั๋ว<input id="w-due" type="date" required></label></div>
+  <label>ร้านหรือโรงรับจำนำ (ไม่บังคับ)<input id="w-shop" maxlength="100"></label>
+  <p class="err" role="alert" hidden></p>
+  <div class="acts"><button type="button" class="btn del" id="w-del">ลบ</button><button type="button" class="btn line" data-close>ยกเลิก</button><button class="btn">บันทึก</button></div>
+</form></dialog>
+
+<dialog id="wpay" aria-labelledby="wpay-title"><form id="wpay-form">
+  <h2 id="wpay-title" style="margin:0"></h2>
+  <label><span id="y-label"></span><input class="amount num" id="y-amount" type="number" inputmode="decimal" step="0.01" min="0.01" required></label>
+  <label>วันที่จ่าย<input id="y-date" type="date" required></label>
+  <div class="two" id="y-next"><label>ครบกำหนดครั้งถัดไป<input id="y-due" type="date"></label><label>เงินต้นหลังจ่าย (บาท)<input id="y-principal" type="number" inputmode="decimal" step="0.01" min="0.01"></label></div>
+  <p class="mute">ระบบจะบันทึกเป็นรายจ่ายให้ด้วย</p>
+  <p class="err" role="alert" hidden></p>
+  <div class="acts"><button type="button" class="btn line" data-close>ยกเลิก</button><button class="btn">บันทึก</button></div>
 </form></dialog>
 <div id="toast" role="status" hidden></div>
 
@@ -175,7 +194,7 @@ function el(tag, props = {}, ...kids) {
 }
 
 let S = { transactions: [], categories: [], installments: [] };
-let month = nowKey(), page = 'home', query = '', filterCat = '', editing = null, draft = {};
+let month = nowKey(), page = 'home', debtTab = 'plans', query = '', filterCat = '', editing = null, draft = {};
 
 /* ---------- ข้อมูล ---------- */
 const store = { get url() { return localStorage.getItem('wallet.url') || ''; }, get token() { return localStorage.getItem('wallet.token') || ''; } };
@@ -218,7 +237,7 @@ function render() {
   $('k-in').textContent = baht(i); $('k-out').textContent = baht(o); $('k-net').textContent = baht(Math.round((i - o) * 100) / 100);
   document.querySelectorAll('nav [data-page]').forEach((b) => b.dataset.page === page ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('view').className = 'wrap' + (page === 'home' ? '' : ' narrow');
-  $('view').replaceChildren({ home, list: listPage, plans, more }[page]());
+  $('view').replaceChildren({ home, list: listPage, plans: debts, more }[page]());
 }
 function go(p) { page = p; render(); scrollTo(0, 0); }
 
@@ -254,7 +273,10 @@ function home() {
   const cats = Object.entries(by).sort((a, b) => b[1] - a[1]), max = cats.length ? cats[0][1] : 1;
   const lent = sumCat(LOAN, -1), back = sumCat(BACK, 1);
   const due = S.installments.map((p) => [p, planState(p)]).filter(([, s]) => s.left > 0);
+  const urgent = (S.pawns || []).filter((p) => !p.closed && daysLeft(p.due) <= 30).sort((a, b) => a.due.localeCompare(b.due));
   return el('div', { class: 'cols home' },
+    urgent.length ? el('section', { class: 'card wide alert' }, el('div', { class: 'head' }, el('h2', {}, 'จำนำใกล้ครบกำหนด'), el('button', { class: 'link', onclick: () => { debtTab = 'pawns'; go('plans'); } }, 'จัดการ')),
+      ...urgent.map((p) => el('div', { class: 'row' }, el('span', {}, p.item, el('small', {}, `ครบกำหนด ${dayLabel(p.due)}`)), el('b', { class: daysLeft(p.due) <= 7 ? 'out' : 'soon' }, dueText(p.due))))) : null,
     el('section', { class: 'card wide' }, el('div', { class: 'head' }, el('h2', {}, '12 เดือนล่าสุด'),
       el('div', { class: 'key' }, el('span', {}, el('i', { style: 'background:var(--in)' }), 'รายรับ'), el('span', {}, el('i', { style: 'background:var(--out)' }), 'รายจ่าย'))), trend()),
     el('section', { class: 'card' }, el('h2', {}, 'จ่ายไปกับอะไร'),
@@ -291,6 +313,31 @@ function listPage() {
   sel.value = names.includes(filterCat) ? filterCat : (filterCat = '');
   draw();
   return el('section', { class: 'card' }, el('div', { class: 'tools', style: 'grid-template-columns:1fr 1fr' }, search, sel), box);
+}
+
+// ครบกำหนดแล้วติดลบ
+const daysLeft = (d) => Math.round((Date.parse(d) - Date.parse(today())) / 864e5);
+const dueText = (d) => { const n = daysLeft(d); return n < 0 ? `เลยกำหนด ${-n} วัน` : n === 0 ? 'ครบกำหนดวันนี้' : `อีก ${n} วัน`; };
+
+function debts() {
+  const seg = el('div', { class: 'seg' }, ...[['plans', 'ผ่อน'], ['pawns', 'จำนำ']].map(([k, t]) => el('button', { 'aria-pressed': String(k === debtTab), onclick: () => { debtTab = k; render(); } }, t)));
+  return el('div', { class: 'cols' }, seg, debtTab === 'pawns' ? pawns() : plans());
+}
+
+function pawns() {
+  if (!S.pawns) return el('section', { class: 'card' }, el('h2', {}, 'ต้องอัปเดต Apps Script ก่อน'), el('p', { class: 'mute' }, 'วาง Code.gs เวอร์ชันล่าสุด แล้วไปที่ Deploy > Manage deployments > แก้ไข > New version จากนั้นรีเฟรชหน้านี้'));
+  const list = [...S.pawns].sort((a, b) => !!a.closed - !!b.closed || a.due.localeCompare(b.due)), open = list.filter((p) => !p.closed);
+  const paid = (p) => S.transactions.filter((t) => t.ref === p.id).reduce((s, t) => s - t.amount, 0);
+  return el('div', { class: 'cols' },
+    el('section', { class: 'card' }, el('p', { class: 'mute' }, 'เงินต้นที่จำนำอยู่'), el('b', { class: 'num', style: 'font-size:22px' }, baht(open.reduce((s, p) => s + p.principal, 0)))),
+    el('section', { class: 'card' }, ...(list.length ? list.map((p) => el('div', { class: 'plan' },
+      el('div', { class: 'head' }, el('b', {}, p.item), p.closed ? el('span', { class: 'mute' }, 'ไถ่คืนแล้ว') : el('button', { class: 'link', 'aria-label': 'แก้ไข ' + p.item, onclick: () => openPawn(p) }, 'แก้ไข')),
+      p.closed ? el('p', { class: 'mute' }, `ไถ่เมื่อ ${dayLabel(p.closed)} · จ่ายผ่านระบบ ${baht(paid(p))}`) : el('div', {},
+        el('p', {}, `ครบกำหนด ${dayLabel(p.due)} · `, el('b', { class: daysLeft(p.due) <= 7 ? 'out' : daysLeft(p.due) <= 30 ? 'soon' : 'in' }, dueText(p.due))),
+        el('p', { class: 'mute' }, `เงินต้น ${baht(p.principal)} · จ่ายผ่านระบบ ${baht(paid(p))}${p.shop ? ' · ' + p.shop : ''}`),
+        el('div', { class: 'acts', style: 'margin-top:10px' }, el('button', { class: 'btn', onclick: () => openWpay(p, false) }, 'จ่ายดอก'), el('button', { class: 'btn line', onclick: () => openWpay(p, true) }, 'ไถ่คืน')))))
+      : [el('p', { class: 'mute' }, 'ยังไม่มีของที่จำนำ')])),
+    el('button', { class: 'btn line', onclick: () => openPawn(null) }, 'เพิ่มของที่จำนำ'));
 }
 
 function plans() {
@@ -378,6 +425,31 @@ $('plan-form').addEventListener('submit', (e) => {
 });
 $('p-del').addEventListener('click', () => { if (confirm('ลบแผนนี้? รายการที่จ่ายไปแล้วยังอยู่ครบ')) submit($('plan-form'), { action: 'deleteInstallment', id: editing.id }, 'ลบแผนแล้ว'); });
 
+function openPawn(p) {
+  editing = p; $('pawn-title').textContent = p ? 'แก้ไขของที่จำนำ' : 'เพิ่มของที่จำนำ';
+  $('w-item').value = p ? p.item : ''; $('w-principal').value = p ? p.principal : ''; $('w-due').value = p ? p.due : ''; $('w-shop').value = p ? p.shop : '';
+  $('w-del').hidden = !p; $('pawn-form').querySelector('.err').hidden = true; $('pawn').showModal();
+}
+$('pawn-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  submit(e.target, { action: editing ? 'updatePawn' : 'addPawn', id: editing ? editing.id : undefined, item: $('w-item').value.trim(), principal: +$('w-principal').value, due: $('w-due').value, shop: $('w-shop').value.trim() }, 'บันทึกแล้ว');
+});
+$('w-del').addEventListener('click', () => { if (confirm('ลบรายการจำนำนี้? รายจ่ายที่บันทึกไปแล้วยังอยู่ครบ')) submit($('pawn-form'), { action: 'deletePawn', id: editing.id }, 'ลบแล้ว'); });
+let redeeming = false;
+function openWpay(p, redeem) {
+  editing = p; redeeming = redeem;
+  $('wpay-title').textContent = `${redeem ? 'ไถ่คืน' : 'จ่ายดอก'} ${p.item}`; $('y-label').textContent = redeem ? 'ยอดไถ่ รวมดอก (บาท)' : 'ยอดที่จ่าย (บาท)';
+  $('y-amount').value = ''; $('y-date').value = today(); $('y-due').value = ''; $('y-principal').value = p.principal;
+  $('y-next').hidden = redeem; $('y-due').required = $('y-principal').required = !redeem;
+  $('wpay-form').querySelector('.err').hidden = true; $('wpay').showModal(); $('y-amount').focus();
+}
+$('wpay-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const body = { action: redeeming ? 'redeemPawn' : 'payPawn', id: editing.id, amount: +$('y-amount').value, date: $('y-date').value };
+  if (!redeeming) Object.assign(body, { due: $('y-due').value, principal: +$('y-principal').value });
+  submit(e.target, body, redeeming ? 'บันทึกไถ่คืนแล้ว' : 'บันทึกจ่ายดอกแล้ว');
+});
+
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => b.closest('dialog').close()));
 document.querySelectorAll('nav [data-page]').forEach((b) => b.addEventListener('click', () => { filterCat = ''; query = ''; go(b.dataset.page); }));
 $('add').addEventListener('click', () => openTx(null));
@@ -409,7 +481,7 @@ function demoApi(b) {
   if (!D) {
     const id = () => 'd' + Math.random().toString(36).slice(2);
     D = { transactions: [], categories: [...['กองกลาง', 'ค่ากิน', 'เดินทาง', 'ผ่อนชำระ', LOAN, SAVE, 'อื่น ๆ'].map((name) => ({ id: id(), type: 'expense', name })), ...['เงินเดือน', BACK, 'อื่น ๆ'].map((name) => ({ id: id(), type: 'income', name }))],
-      installments: [{ id: 'plan', name: 'โทรศัพท์', category: 'ผ่อนชำระ', monthly: 1500, months: 10, prepaid: 3, startMonth: shift(nowKey(), -3) }] };
+      installments: [{ id: 'plan', name: 'โทรศัพท์', category: 'ผ่อนชำระ', monthly: 1500, months: 10, prepaid: 3, startMonth: shift(nowKey(), -3) }], pawns: [{ id: 'pawn', item: 'สร้อย', shop: 'ร้านตัวอย่าง', principal: 10000, due: `${shift(nowKey(), 1)}-10`, closed: '' }] };
     for (let i = 13; i >= 0; i--) [['เงินเดือน', '', 25000], ['กองกลาง', '', -3000], ['เดินทาง', 'รถไฟฟ้า', -1800 - i * 40], ['ค่ากิน', 'ข้าว', -4200 + i * 130], [LOAN, 'สำรองที่ทำงาน', -1000 - (i % 4) * 500], [BACK, '', 700], [SAVE, '', -3000], ['อื่น ๆ', 'ของใช้', -900 - (i % 5) * 700]]
       .forEach(([category, text, amount], j) => D.transactions.push({ id: id(), date: `${shift(nowKey(), -i)}-${pad(j * 3 + 1)}`, category, text, amount, ref: '' }));
   }
@@ -419,7 +491,10 @@ function demoApi(b) {
     update: () => Object.assign(tx.find((t) => t.id === b.id), { text: b.text, category: b.category, amount: sign * b.amount }, b.date ? { date: b.date } : {}),
     delete: () => drop(tx), addCategory: () => D.categories.push({ id: rid, type: b.type, name: b.name }), deleteCategory: () => drop(D.categories),
     addInstallment: () => D.installments.push({ ...b, id: rid }), updateInstallment: () => Object.assign(D.installments.find((p) => p.id === b.id), b), deleteInstallment: () => drop(D.installments),
-    payInstallment: () => { const p = D.installments.find((x) => x.id === b.id); tx.push({ id: rid, date: today(), text: p.name, category: p.category, amount: -p.monthly, ref: p.id }); } }[b.action] || (() => {}))();
+    payInstallment: () => { const p = D.installments.find((x) => x.id === b.id); tx.push({ id: rid, date: today(), text: p.name, category: p.category, amount: -p.monthly, ref: p.id }); },
+    addPawn: () => D.pawns.push({ ...b, id: rid, closed: '' }), updatePawn: () => Object.assign(D.pawns.find((p) => p.id === b.id), b), deletePawn: () => drop(D.pawns),
+    payPawn: () => { const p = D.pawns.find((x) => x.id === b.id); Object.assign(p, { due: b.due, principal: b.principal }); tx.push({ id: rid, date: b.date, text: 'ดอกจำนำ ' + p.item, category: 'ผ่อนชำระ', amount: -b.amount, ref: p.id }); },
+    redeemPawn: () => { const p = D.pawns.find((x) => x.id === b.id); p.closed = b.date; tx.push({ id: rid, date: b.date, text: 'ไถ่คืน ' + p.item, category: 'ผ่อนชำระ', amount: -b.amount, ref: p.id }); } }[b.action] || (() => {}))();
   return Promise.resolve(structuredClone(D));
 }
 boot();
